@@ -1,0 +1,82 @@
+import { Response } from 'express';
+import { asyncHandler } from '../utils/asyncHandler';
+import { AuthenticatedRequest } from '../middleware/auth';
+import { streamRagAnswer, RagSource, EvidenceConfidence } from '../services/ragService';
+import { logger } from '../utils/logger';
+import { ConversationModel } from '../models/Conversation';
+import { MessageModel } from '../models/Message';
+import { createConversation, deriveTitle, touchConversation } from '../services/conversationService';
+import { ChatMessage } from '../services/chat/ChatProvider';
+
+function sendEvent(res: Response, event: string, data: unknown) {
+  res.write(`event: ${event}\n`);
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+const HISTORY_LIMIT = 20; // most recent messages loaded as context
+
+export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  const { question, includeSources } = req.body;
+  let { conversationId } = req.body as { conversationId?: string };
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  try {
+    // Resolve or create the conversation this message belongs to.
+    let history: ChatMessage[] = [];
+    if (conversationId) {
+      const convo = await ConversationModel.findOne({ _id: conversationId, user: userId });
+      if (!convo) throw new Error('Conversation not found');
+      const priorMessages = await MessageModel.find({ conversation: convo._id })
+        .sort({ createdAt: -1 })
+        .limit(HISTORY_LIMIT);
+      history = priorMessages.reverse().map((m) => ({ role: m.role, content: m.content }));
+    } else {
+      const convo = await createConversation(userId, deriveTitle(question));
+      conversationId = convo._id.toString();
+    }
+
+    sendEvent(res, 'meta', { conversationId });
+
+    // Persist the user's message immediately.
+    await MessageModel.create({ conversation: conversationId, user: userId, role: 'user', content: question });
+
+    let fullAnswer = '';
+    let capturedSources: RagSource[] | undefined;
+    let capturedConfidence: EvidenceConfidence | undefined;
+
+    for await (const event of streamRagAnswer(userId, question, history, includeSources)) {
+      if (event.type === 'sources') {
+        capturedSources = event.sources;
+        capturedConfidence = event.evidenceConfidence;
+        sendEvent(res, 'sources', { sources: event.sources, evidenceConfidence: event.evidenceConfidence });
+      } else {
+        fullAnswer += event.text;
+        sendEvent(res, 'chunk', { text: event.text });
+      }
+    }
+
+    await MessageModel.create({
+      conversation: conversationId,
+      user: userId,
+      role: 'assistant',
+      content: fullAnswer,
+      sources: capturedSources,
+      evidenceConfidence: capturedConfidence,
+    });
+    await touchConversation(conversationId);
+
+    sendEvent(res, 'done', { conversationId });
+  } catch (err) {
+    logger.error('Chat stream failed', err);
+    sendEvent(res, 'error', {
+      message: err instanceof Error ? err.message : 'Chat generation failed',
+    });
+  } finally {
+    res.end();
+  }
+});
