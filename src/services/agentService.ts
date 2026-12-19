@@ -11,7 +11,7 @@ const resultSchema = z.object({
     documentName: z.string(), documentId: z.string(), chunkIndex: z.number().int().nonnegative(),
     excerpt: z.string().max(750), relevanceScore: z.number(),
   })).max(5),
-  trace: z.array(z.string()),
+  trace: z.array(z.enum(['plan','search_documents','compare_documents','hybrid_rank','evidence_check','retry_with_previous_question','abstain','extractive_response'])).max(15),
 });
 const stop = new Set('a an the is are of for and or in to on what how which does do it this that with please compare summarize tell me'.split(' '));
 

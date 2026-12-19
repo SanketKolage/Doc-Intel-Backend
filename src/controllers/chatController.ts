@@ -49,11 +49,13 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
     let fullAnswer = '';
     let capturedSources: RagSource[] | undefined;
     let capturedConfidence: EvidenceConfidence | undefined;
+    let agentTrace: string[] | undefined;
 
     if (mode === 'agent') {
       const previousQuestion = [...history].reverse().find(m => m.role === 'user')?.content.slice(0, 4000) || '';
       const result = await askAgent(userId, question, previousQuestion);
       capturedSources = result.sources;
+      agentTrace = result.trace;
       fullAnswer = result.answer;
       sendEvent(res, 'sources', { sources: capturedSources, evidenceConfidence: 'none' });
       sendEvent(res, 'chunk', { text: fullAnswer });
@@ -75,6 +77,7 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
       content: fullAnswer,
       sources: capturedSources,
       evidenceConfidence: capturedConfidence,
+      agentTrace,
     });
     await touchConversation(conversationId);
 

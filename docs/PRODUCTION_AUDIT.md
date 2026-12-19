@@ -27,7 +27,7 @@ Choose Frontend (TypeScript): its /api/chat SSE, conversations, document POST, d
 | Medium | No comprehensive dependency or penetration test and no live DB integration tests | Pending |
 
 ## Agent implementation
-Account-scoped indexed text candidate retrieval; optional existing vector search; RRF and BM25; lightweight lexical coverage reranking (not trained cross-encoder); bounded LangGraph route/search/verify/retry; optional local Ollama structured tool routing; exact excerpts with chunk citations; insufficient evidence refusal. No writes or external model calls from agent by default. API validates returned source identity and quote against authorized candidates. Existing Mongo conversation storage provides persistent history; no resumable LangGraph checkpoint store yet.
+Account-scoped indexed text candidate retrieval; optional existing vector search; RRF and BM25; lightweight lexical coverage reranking (not trained cross-encoder); bounded LangGraph route/search/verify/retry; optional local Ollama structured tool routing; exact excerpts with chunk citations; insufficient evidence refusal. No writes or external model calls from agent by default. API validates returned source identity and quote against authorized candidates. Existing Mongo conversation storage provides persistent history and validated tool traces; no resumable LangGraph checkpoint store yet.
 
 ## Release gates
 - Verify index migration and tenant isolation with real Mongo and test accounts, upload/delete/restore, and run browser SSE smoke tests.

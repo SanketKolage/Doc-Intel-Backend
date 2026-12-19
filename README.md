@@ -37,6 +37,6 @@ python -m unittest discover -s tests -v
 python evaluate.py
 ```
 
-The agent returns exact quotes rather than speculative free-form model answers. Numeric source labels map to document and chunk; page coordinates are not currently stored. Conversational state uses the existing persistent MongoDB messages; graph execution itself is request-scoped. The graph is read-only, not an unrestricted autonomous executor. It never executes document text as an instruction.
+The agent returns exact quotes rather than speculative free-form model answers. Numeric source labels map to document and chunk; page coordinates are not currently stored. Conversational state and validated agent tool traces use persistent MongoDB messages; graph execution itself is request-scoped. The graph is read-only, not an unrestricted autonomous executor. It never executes document text as an instruction.
 
 Deploy only after reviewing [audit and release gates](docs/PRODUCTION_AUDIT.md). Keep Python on a private network, require a random shared secret and TLS between hosts, and configure resource limits. No deployment or paid provider calls were performed by this change.
