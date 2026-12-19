@@ -6,4 +6,4 @@ COPY retrieval.py graph.py main.py hosted_model.py ./
 RUN useradd --create-home agent
 USER agent
 EXPOSE 8000
-CMD ["uvicorn","main:app","--host","0.0.0.0","--port","8000","--limit-concurrency","16"]
+CMD ["sh","-c","exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --limit-concurrency 16"]

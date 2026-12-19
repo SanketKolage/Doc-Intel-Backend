@@ -50,7 +50,7 @@ export async function askAgent(userId: string, question: string, previousQuestio
     });
   }
   const response = await fetch(new URL('/answer', url), {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(process.env.RENDER === 'true' ? 120000 : 45000),
     headers: { 'Content-Type': 'application/json', 'X-Agent-Secret': secret },
     body: JSON.stringify({ question, previousQuestion, candidates: [...candidates.values()] }),
   });

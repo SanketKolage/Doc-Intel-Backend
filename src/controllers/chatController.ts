@@ -25,6 +25,9 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
+  // Keep the SSE stream alive while a free Render agent wakes up.
+  const heartbeat = setInterval(() => { if (!res.destroyed && !res.writableEnded) res.write(': keepalive\n\n'); }, 15000);
+  res.once('close', () => clearInterval(heartbeat));
 
   try {
     // Resolve or create the conversation this message belongs to.
@@ -88,6 +91,7 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
       message: 'Chat generation failed. Check service configuration or try again.',
     });
   } finally {
+    clearInterval(heartbeat);
     res.end();
   }
 });

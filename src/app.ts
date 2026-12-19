@@ -1,4 +1,5 @@
 import express, { Application } from 'express';
+import path from 'node:path';
 import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
@@ -17,6 +18,8 @@ import adminRoutes from './routes/adminRoutes';
 
 export function createApp(): Application {
   const app = express();
+  // Render is the sole ingress proxy; avoid trusting arbitrary client-supplied chains.
+  if (process.env.RENDER === "true") app.set("trust proxy", 1);
 
   app.use(helmet());
   app.use(
@@ -44,6 +47,18 @@ export function createApp(): Application {
   app.use('/api/decisions', decisionRoutes);
   app.use('/api/communication', communicationRoutes);
   app.use('/api/admin', adminRoutes);
+
+  // Optional same-origin SPA deployment. Unknown API paths must remain JSON 404s.
+  const webRoot = process.env.WEB_DIST_DIR;
+  if (webRoot) {
+    const root = path.resolve(webRoot);
+    app.use(express.static(root, { index: false }));
+    app.get('*', (req, res, next) => {
+      if (/^\/api(?:\/|$)/i.test(req.path) || !req.accepts('html') || path.extname(req.path)) return next();
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(root, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
