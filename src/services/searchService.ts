@@ -8,6 +8,7 @@ export interface SearchResult {
   documentId: string;
   documentName: string;
   chunkIndex: number;
+  page?: number;
   text: string;
   score: number;
 }
@@ -40,16 +41,17 @@ export async function searchDocuments(
   const documentsById = new Map(documents.map((d) => [d._id.toString(), d]));
 
   return results.matches
-    .map((match) => {
+    .map((match): SearchResult | null => {
       const chunk = chunksByVectorId.get(match.id);
       if (!chunk) return null;
       const doc = documentsById.get(chunk.document.toString());
-      if (!doc) return null;
+      if (!doc || (doc.activeRun ?? undefined) !== (chunk.ingestRun ?? undefined) || doc.embeddingProvider !== provider.name || doc.embeddingDimension !== provider.dimension) return null;
       return {
         chunkId: chunk._id.toString(),
         documentId: chunk.document.toString(),
         documentName: doc?.originalName ?? 'Unknown document',
         chunkIndex: chunk.chunkIndex,
+        page: chunk.page,
         text: chunk.text,
         score: match.score ?? 0,
       };

@@ -1,34 +1,45 @@
 # Doc Intel — Enterprise Document Agent
 
-React + Express + MongoDB document workspace with a separate Python/FastAPI LangGraph service. The original chat, decisions, communications, admin and document APIs remain available. Agent mode is explicitly selected in the matching TypeScript frontend.
+A React/Express/MongoDB document application with a Python FastAPI and LangGraph agent. The document agent runs without a model daemon or paid API. Its default answers are extractive and cited; optionally enable hosted free-model answer synthesis, with claim checks and an extractive fallback. General chat remains separate, requiring an explicitly configured legacy hosted provider.
 
 ## Architecture
-
 ```mermaid
 flowchart TD
-  UI[React chat + citations] --> API[Authenticated Express API]
-  API --> DB[(MongoDB documents + messages)]
-  API -->|Optional dense retrieval| V[(Pinecone)]
-  API -->|Scoped candidates + shared secret| AG[FastAPI]
-  AG --> P[LangGraph plan / local model tool routing]
-  P --> R[BM25 + optional dense RRF + coverage reranking]
-  R --> E[Evidence check]
-  E -->|One bounded retry| R
-  E --> A[Exact cited excerpts or abstention]
-  A --> API
+  UI[React document agent] --> API[Authenticated Express API]
+  API --> DB[(MongoDB + GridFS)]
+  API --> Worker[Leased ingestion worker]
+  Worker --> DB
+  API -->|Optional dense rank| V[(Existing Pinecone index)]
+  API -->|Scoped candidate passages| AG[Private FastAPI LangGraph]
+  AG --> R[Plan / hybrid rank / evidence check / retry]
+  R -->|Explicit consent| M[OpenRouter free model]
+  M --> C[Claim references + verifier]
+  C -->|Failure| F[Exact excerpts]
+  R --> F
+  C --> API
+  F --> API
 ```
 
-## Run locally without purchasing APIs
+## Run without external model or vector APIs
 
-1. Use Node 24, Python 3.12 and your local MongoDB. Run `npm ci`; copy `.env.example` to `.env` and set MongoDB URI, distinct JWT secrets and client URL. Generate a separate agent secret: `python -c "import secrets; print(secrets.token_hex(32))"`.
-2. Set `AGENT_URL=http://localhost:8000`, `AGENT_SECRET=<same secret in both processes>`, `AGENT_LEXICAL_ONLY_INGEST=true`, `AGENT_ENABLE_DENSE=false`. Lexical ingestion skips embeddings/Pinecone for new uploads. General chat still uses the existing configured providers; do not use paid credentials without approval.
-3. From the backend root, run `docker compose --env-file .env -f compose.agent.yml up --build` or run `cd agent_service; python -m pip install -r requirements.txt; uvicorn main:app --port 8000` with AGENT_SECRET in the process environment.
-4. Verify the compound text index exists on the chunks collection (`db.chunks.createIndex({user:1,text:"text"})` in the correct database, after review). Existing Mongo deployments may disable automatic indexing.
-5. Start `npm run dev`; start the TypeScript frontend with `VITE_API_URL=http://localhost:5000`. Sign in, upload a small text/PDF document, wait for completed status, select Document agent and ask a question. Expand Sources to see chunk excerpts.
-6. Optional: start Ollama locally and set `AGENT_OLLAMA_URL` and `AGENT_OLLAMA_MODEL` on the Python process to enable JSON-constrained tool selection. Default is deterministic routing. For true hybrid retrieval enable `AGENT_ENABLE_DENSE=true` only after configuring an approved embedding model and Pinecone index, with matching provider/dimension for the corpus.
+1. Clone the backend and TypeScript frontend development branches. Install Node 24 and Python 3.12. Copy `.env.example` to `.env`. Set the three independent auth secrets and a separate random agent secret (at least 32 characters).
+2. Set `AGENT_LEXICAL_ONLY_INGEST=true`, `AGENT_ENABLE_DENSE=false`, `AGENT_EXTERNAL_MODEL_ENABLED=false`. Use your local Mongo URI.
+3. For a local Docker stack, set `MONGO_LOCAL_PASSWORD` to random hex and run `docker compose -f compose.stack.yml up --build`. MongoDB and agent are private; only the API is bound to loopback. Alternatively run `npm ci && npm run dev`, and separately `cd agent_service; python -m pip install -r requirements.txt; uvicorn main:app --port 8000` with AGENT_SECRET exported. The Node process uses `AGENT_URL=http://localhost:8000` when not in Docker.
+4. Start frontend with `VITE_API_URL=http://localhost:5000`. Sign in, upload text or a text-based PDF, wait for processing and ask questions in Document agent. PDF pages are retained on newly ingested documents; old flattened PDFs must be manually re-uploaded.
+5. Verify Mongo indexes (especially chunks compound text index `{user:1,text:"text"}`); if auto-index is disabled, create indexes using the model definitions during maintenance.
 
-## Checks
+## Optional free model (no paid fallback)
 
+On the Python service set:
+- `AGENT_EXTERNAL_MODEL_ENABLED=true`
+- `AGENT_OPENROUTER_API_KEY` to your own key
+- `AGENT_OPENROUTER_MODEL=openrouter/free` or an explicitly selected model ending in `:free`.
+
+Use only after approving transfer of questions and selected document excerpts to a third-party provider. Do not upload confidential documents to the external model without the appropriate agreement. Free availability, model behavior and quotas vary. Invalid model IDs, rejected claims, rate limits and outages fall back to extractive responses. The second model call checks claims; it does not prove semantic correctness.
+
+For opt-in semantic hybrid retrieval, configure a supported hosted embedding provider and an existing Pinecone index with the same provider/dimension as the indexed corpus. Set `AGENT_ENABLE_DENSE=true` and `AGENT_LEXICAL_ONLY_INGEST=false`. No index is created without separate `ALLOW_PINECONE_CREATE=true`. Re-upload any documents previously indexed using the removed model provider; old incompatible vectors are excluded. General chat uses dense search only when explicitly enabled.
+
+## Verification
 ```sh
 npm run build
 npm test -- --runInBand
@@ -36,7 +47,6 @@ cd agent_service
 python -m unittest discover -s tests -v
 python evaluate.py
 ```
+CI includes a disposable MongoDB service integration test. Locally it is skipped unless DOCINTEL_TEST_MONGO_URI is explicitly set.
 
-The agent returns exact quotes rather than speculative free-form model answers. Numeric source labels map to document and chunk; page coordinates are not currently stored. Conversational state and validated agent tool traces use persistent MongoDB messages; graph execution itself is request-scoped. The graph is read-only, not an unrestricted autonomous executor. It never executes document text as an instruction.
-
-Deploy only after reviewing [audit and release gates](docs/PRODUCTION_AUDIT.md). Keep Python on a private network, require a random shared secret and TLS between hosts, and configure resource limits. No deployment or paid provider calls were performed by this change.
+See [release gates](docs/PRODUCTION_AUDIT.md). Public deployment requires actual provider checks, integration CI results, privacy review, and load/security testing. Do not deploy with example secrets.

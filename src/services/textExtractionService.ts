@@ -84,3 +84,12 @@ export async function extractText(buffer: Buffer, mimeType: string): Promise<str
       throw new AppError(`Unsupported file type: ${mimeType}`, 415);
   }
 }
+/** Preserve the PDF parser's page numbers without crossing page boundaries. */
+export async function extractSections(buffer: Buffer, mimeType: string): Promise<Array<{text: string; page?: number}>> {
+  if (mimeType !== 'application/pdf') return [{ text: await extractText(buffer, mimeType) }];
+  const parser = new PDFParse({ data: buffer });
+  try {
+    const result = await parser.getText();
+    return result.pages.map(p => ({ text: p.text, page: p.num }));
+  } finally { await parser.destroy(); }
+}

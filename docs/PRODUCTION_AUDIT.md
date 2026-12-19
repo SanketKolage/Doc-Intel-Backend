@@ -35,3 +35,12 @@ Account-scoped indexed text candidate retrieval; optional existing vector search
 - Introduce durable ingestion jobs, page-level metadata, retention/deletion, quotas, audit retention, backups/restore and deployment network controls.
 - Pin transitive Python dependencies and review advisories, build containers, enable CI checks, and review infrastructure before merging.
 - Validate production provider budget. No paid calls, merge, or deployment approved or performed.
+
+## Phase 2 updates (development branch)
+- Removed the previous local-model daemon from all runtime provider registries, code and environment settings. Hosted free-only model selection is disabled by default; failed structured generation or verification falls back to cited excerpts. No API keys or third-party document transfers were performed in development.
+- Durable Mongo queue: persisted input, atomic lease claims, renewal, bounded retries and staged chunk generations; retrieval filters to completed active generations. Abandoned generation cleanup is best effort; orphan reconciliation under ambiguous network errors and destructive concurrent operations remains a release gate.
+- New PDF uploads retain page numbers per chunk. Legacy flattened PDFs have chunk-only citations until re-uploaded.
+- Admin deletion attempts GridFS/chunk/vector cleanup before removing account; disables account and revokes refresh tokens first. Auth middleware consults current role/account. Partial deletion can be retried; in-flight requests and storage-wide orphan scans require further validation.
+- Default ingestion and agent search need no embedding or vector API. Dense search rejects mismatched provider/dimension; automatic index creation is opt-in. Legacy general chat still needs a configured hosted provider.
+- Added source-page and tool-trace UI, Mongo integration CI and tests for queue claims/retries, evidence scope, free-model policy and claim verification.
+- Remaining: actual free-provider end-to-end test with consent, data policy review, full container test, semantic relevance benchmark on representative docs, model-based reranker, graph checkpoint/resume if required, OCR for scanned PDFs, durable distributed quotas, backups and load/penetration testing. No live deployment, cost, or main merge was performed. This is a release candidate, not a certified production service.

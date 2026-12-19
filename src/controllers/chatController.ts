@@ -32,7 +32,7 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
     if (conversationId) {
       const convo = await ConversationModel.findOne({ _id: conversationId, user: userId });
       if (!convo) throw new Error('Conversation not found');
-      const priorMessages = await MessageModel.find({ conversation: convo._id })
+      const priorMessages = await MessageModel.find({ conversation: convo._id, user: userId })
         .sort({ createdAt: -1 })
         .limit(HISTORY_LIMIT);
       history = priorMessages.reverse().map((m) => ({ role: m.role, content: m.content }));
@@ -57,7 +57,7 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
       capturedSources = result.sources;
       agentTrace = result.trace;
       fullAnswer = result.answer;
-      sendEvent(res, 'sources', { sources: capturedSources, evidenceConfidence: 'none' });
+      sendEvent(res, 'sources', { sources: capturedSources, evidenceConfidence: 'none', agentTrace });
       sendEvent(res, 'chunk', { text: fullAnswer });
     } else for await (const event of streamRagAnswer(userId, question, history, includeSources)) {
       if (event.type === 'sources') {

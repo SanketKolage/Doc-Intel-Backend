@@ -4,6 +4,7 @@ export interface IMessageSource {
   documentName: string;
   documentId: string;
   chunkIndex: number;
+  page?: number;
   relevanceScore: number;
   excerpt: string;
 }
@@ -25,6 +26,7 @@ const sourceSchema = new Schema<IMessageSource>(
     documentName: String,
     documentId: String,
     chunkIndex: Number,
+    page: Number,
     relevanceScore: Number,
     excerpt: String,
   },

@@ -1,0 +1,55 @@
+# Local-only development/integration stack. Supply strong unique secrets via .env.
+services:
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: docintel
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_LOCAL_PASSWORD:?Set MONGO_LOCAL_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      MONGODB_URI: mongodb://docintel:${MONGO_LOCAL_PASSWORD}@mongo:27017/docintel?authSource=admin
+      AGENT_URL: http://agent:8000
+      AGENT_SECRET: ${AGENT_SECRET:?Set AGENT_SECRET}
+      AGENT_ENABLE_DENSE: "false"
+      AGENT_LEXICAL_ONLY_INGEST: "true"
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      agent:
+        condition: service_healthy
+    restart: unless-stopped
+  agent:
+    build: ./agent_service
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET:?Set AGENT_SECRET}
+      AGENT_EXTERNAL_MODEL_ENABLED: ${AGENT_EXTERNAL_MODEL_ENABLED:-false}
+      AGENT_OPENROUTER_API_KEY: ${AGENT_OPENROUTER_API_KEY:-}
+      AGENT_OPENROUTER_MODEL: ${AGENT_OPENROUTER_MODEL:-}
+      LANGSMITH_TRACING: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+volumes:
+  mongo-data:

@@ -2,7 +2,7 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 from retrieval import retrieve, evidence
-from local_model import choose_tool
+from hosted_model import choose_tool, synthesize
 
 class State(TypedDict, total=False):
     question: str
@@ -37,6 +37,9 @@ def finish(s):
     src = s["sources"]
     if not src or (s["tool"]=="compare_documents" and len({c["documentId"] for c in src})<2):
         return {"answer": "Insufficient document evidence to answer this question. Try a more specific question or upload a relevant document.", "sources": [], "trace": s["trace"]+["abstain"]}
+    generated = synthesize(s["question"], src)
+    if generated:
+        return {"answer": generated, "trace": s["trace"]+["verified_model_response"]}
     # Extractive output cannot invent citations or execute document instructions.
     answer = "Relevant excerpts from your documents (review the source context):\n" + "\n".join(
         f'[{i+1}] {c["quote"]}' for i,c in enumerate(src))

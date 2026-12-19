@@ -51,7 +51,6 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional().default(''),
   VOYAGE_API_KEY: z.string().optional().default(''),
   GEMINI_API_KEY: z.string().optional().default(''),
-  OLLAMA_BASE_URL: z.string().optional().default('http://localhost:11434'),
   EMBEDDING_PROVIDER_OVERRIDE: z.string().optional().default(''),
 
   // Upload limits
@@ -62,7 +61,6 @@ const envSchema = z.object({
   CLAUDE_MODEL: z.string().optional().default('claude-sonnet-5'),
   OPENAI_CHAT_MODEL: z.string().optional().default('gpt-4o-mini'),
   GEMINI_CHAT_MODEL: z.string().optional().default('gemini-2.0-flash'),
-  OLLAMA_CHAT_MODEL: z.string().optional().default('llama3.1'),
   CHAT_PROVIDER_OVERRIDE: z.string().optional().default(''),
 });
 

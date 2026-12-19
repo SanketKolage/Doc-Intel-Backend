@@ -15,6 +15,7 @@ export interface IUser extends Document {
   password: string;
   role: 'user' | 'admin';
   isEmailVerified: boolean;
+  disabled?: boolean;
   preferences: IUserPreferences;
   refreshTokens: string[];
   passwordResetTokenHash?: string;
@@ -52,6 +53,7 @@ const userSchema = new Schema<IUser>(
     password: { type: String, required: true, minlength: 8, select: false },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     isEmailVerified: { type: Boolean, default: false },
+    disabled: {type:Boolean,default:false},
     preferences: { type: userPreferencesSchema, default: () => ({}) },
     refreshTokens: { type: [String], default: [], select: false },
     passwordResetTokenHash: { type: String, select: false },

@@ -2,17 +2,15 @@ import { ChatProvider } from './chat/ChatProvider';
 import { ClaudeChatProvider } from './chat/ClaudeChatProvider';
 import { OpenAIChatProvider } from './chat/OpenAIChatProvider';
 import { GeminiChatProvider } from './chat/GeminiChatProvider';
-import { OllamaChatProvider } from './chat/OllamaChatProvider';
 import { AppError } from '../utils/AppError';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 
-/** Priority order: hosted providers first, local Ollama last as a free/offline fallback. */
+/** Priority order: explicitly configured hosted providers. */
 const PROVIDER_PRIORITY: ChatProvider[] = [
   new ClaudeChatProvider(),
   new OpenAIChatProvider(),
   new GeminiChatProvider(),
-  new OllamaChatProvider(),
 ];
 
 let activeProvider: ChatProvider | null = null;
@@ -46,7 +44,7 @@ async function detectProvider(): Promise<ChatProvider> {
 
   throw new AppError(
     'No chat LLM provider is available. Set one of ANTHROPIC_API_KEY, OPENAI_API_KEY, ' +
-      'GEMINI_API_KEY, or run a local Ollama with a chat model pulled (e.g. "ollama pull llama3.1").',
+      'GEMINI_API_KEY.',
     500
   );
 }

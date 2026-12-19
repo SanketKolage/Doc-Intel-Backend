@@ -46,3 +46,6 @@ Thumbs.db
 
 # Debug
 *.tgz
+__pycache__/
+*.py[cod]
+.venv/

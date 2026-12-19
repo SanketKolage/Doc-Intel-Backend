@@ -10,6 +10,7 @@ export interface RagSource {
   documentName: string;
   documentId: string;
   chunkIndex: number;
+  page?: number;
   relevanceScore: number;
   excerpt: string;
 }
@@ -89,7 +90,7 @@ export async function* streamRagAnswer(
   | { type: 'sources'; sources: RagSource[]; evidenceConfidence: EvidenceConfidence }
   | { type: 'chunk'; text: string }
 > {
-  const candidates = await searchDocuments(userId, question, CANDIDATE_POOL_SIZE);
+  const candidates = process.env.AGENT_ENABLE_DENSE === 'true' ? await searchDocuments(userId, question, CANDIDATE_POOL_SIZE) : [];
 
   let topSources: SearchResult[] = candidates;
   if (candidates.length > 0) {
@@ -117,6 +118,7 @@ export async function* streamRagAnswer(
         documentName: s.documentName,
         documentId: s.documentId,
         chunkIndex: s.chunkIndex,
+        page: s.page,
         relevanceScore: s.score,
         excerpt: s.text.slice(0, 240),
       })),

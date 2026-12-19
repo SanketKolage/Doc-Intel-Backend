@@ -22,3 +22,9 @@ class ApiTests(unittest.TestCase):
     def test_retry(self):
         r=self.client.post("/answer",json={"question":"what about it","previousQuestion":"material receipt","candidates":[{"chunkId":"1","documentId":"d","documentName":"ERP","chunkIndex":0,"text":"Material receipt requires approval."}]},headers=self.headers)
         self.assertIn("retry_with_previous_question",r.json()["trace"])
+
+    def test_page_citation(self):
+        payload={"question":"material receipt","candidates":[{"chunkId":"1","documentId":"d","documentName":"ERP","chunkIndex":3,"page":7,"text":"Material receipt requires approval."}]}
+        r=self.client.post("/answer",json=payload,headers=self.headers)
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.json()["sources"][0]["page"],7)

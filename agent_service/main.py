@@ -14,6 +14,7 @@ class Candidate(BaseModel):
     documentId: str = Field(max_length=100)
     documentName: str = Field(max_length=512)
     chunkIndex: int = Field(ge=0)
+    page: int | None = Field(default=None, ge=1)
     text: str = Field(max_length=6000)
     denseRank: int | None = Field(default=None, ge=1, le=100)
 
@@ -39,4 +40,4 @@ def answer(body: Request, x_agent_secret: str = Header(default="")):
         (time.monotonic()-start)*1000, len(result["sources"]), ",".join(result["trace"]))
     return {"answer": result["answer"], "sources": [
         {"documentName": c["documentName"], "documentId": c["documentId"], "chunkIndex": c["chunkIndex"],
-         "excerpt": c["quote"], "relevanceScore": 0} for c in result["sources"]], "trace": result["trace"]}
+         **({"page": c["page"]} if c.get("page") else {}), "excerpt": c["quote"], "relevanceScore": 0} for c in result["sources"]], "trace": result["trace"]}
