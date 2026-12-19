@@ -67,6 +67,9 @@ export async function getActiveEmbeddingProvider(): Promise<EmbeddingProvider> {
     detectionPromise = detectProvider().then((p) => {
       activeProvider = p;
       return p;
+    }).catch((error) => {
+      detectionPromise = null;
+      throw error;
     });
   }
   return detectionPromise;

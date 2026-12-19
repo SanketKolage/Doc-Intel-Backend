@@ -57,6 +57,9 @@ export async function getActiveChatProvider(): Promise<ChatProvider> {
     detectionPromise = detectProvider().then((p) => {
       activeProvider = p;
       return p;
+    }).catch((error) => {
+      detectionPromise = null;
+      throw error;
     });
   }
   return detectionPromise;

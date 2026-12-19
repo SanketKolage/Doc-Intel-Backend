@@ -95,7 +95,7 @@ export async function* streamRagAnswer(
   if (candidates.length > 0) {
     const reranked = await rerank(
       question,
-      candidates.map((c) => ({ id: c.chunkId, text: c.text })),
+      candidates.map((c) => ({ id: c.chunkId, text: c.text, similarityScore: c.score })),
       FINAL_CONTEXT_SIZE
     );
     const byId = new Map(candidates.map((c) => [c.chunkId, c]));

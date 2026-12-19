@@ -1,0 +1,37 @@
+# Source audit and release gates — 2026-12-19
+
+## Scope and frontend selection
+Reviewed GitHub file trees and downloaded text sources/configuration for:
+- Backend main 0818377d03f04301d8ce3c08daa49492bf2c23a3 (Aug 28, 2026)
+- Frontend main 36c3fe7106698bb71855291e1e4c9e2b1e6b6158 (Aug 28, 2026)
+- Frontend-v1 main b03f4f9f18eba545d9bb77bd570bd07b73d948a9 (Jul 17, 2026)
+
+Choose Frontend (TypeScript): its /api/chat SSE, conversations, document POST, decisions, communications and admin endpoints match backend routes. Frontend-v1 uses /query and /documents/upload which the current backend does not expose. v1 compiles but is an older incompatible client. Live deployed frontend was not independently verified. Binary assets and embedded ZIP were not audited.
+
+## Findings and remediation
+| Severity | Finding | Status |
+|---|---|---|
+| High | Pinecone namespace is scoped, but Mongo hydration originally queried vector IDs and document IDs without owner filters | Added owner and completed-status checks |
+| High | Rerank fallback used fabricated 1.0-ish relevance, potentially reporting high confidence | Preserves actual similarity instead |
+| High | Existing general chat allows model to supplement document evidence without citations and embeds untrusted excerpts into system prompt | New agent is extractive, scoped and abstains; original general chat remains separate |
+| High | Admin deletion explicitly skips document/GridFS/vector cleanup; revoked roles and deleted accounts can retain JWT access until expiry | Release blocker: implement revocation + durable cleanup |
+| High | Ingestion starts an in-process background task and may be lost on restart; vector and Mongo writes are not transactional | Release blocker: durable queue, retries, reconciliation and deletion races |
+| Medium | Frontend chat sends includeSources:false and ignores sources event | New mode requests and renders citations |
+| Medium | Detection failures cached rejected promise | Clear failed provider promise to allow retry |
+| Medium | Access tokens in localStorage and refresh tokens stored raw | Harden session strategy, rotation and hashed refresh storage before public release |
+| Medium | MIME checks trust client content type; PDFs flattened, no page-level metadata; OCR is English image OCR | Add content inspection, page-aware parsing, sandbox and extraction limits |
+| Medium | Pino request headers may include session credentials | Redacted authorization/cookies; generic SSE errors |
+| Medium | Dense embeddings may mix models of equal dimensions; Pinecone creates index automatically | Keep dense off by default; enforce provider/version and cost gates |
+| Medium | Legacy client mismatches backend routes | Leave v1 unchanged except audit documentation |
+| Medium | Candidate retrieval capped; lexical search needs text index | Documented migration and bounds; benchmark retrieval at scale |
+| Medium | No comprehensive dependency or penetration test and no live DB integration tests | Pending |
+
+## Agent implementation
+Account-scoped indexed text candidate retrieval; optional existing vector search; RRF and BM25; lightweight lexical coverage reranking (not trained cross-encoder); bounded LangGraph route/search/verify/retry; optional local Ollama structured tool routing; exact excerpts with chunk citations; insufficient evidence refusal. No writes or external model calls from agent by default. API validates returned source identity and quote against authorized candidates. Existing Mongo conversation storage provides persistent history; no resumable LangGraph checkpoint store yet.
+
+## Release gates
+- Verify index migration and tenant isolation with real Mongo and test accounts, upload/delete/restore, and run browser SSE smoke tests.
+- Test local Ollama and dense retrieval against a consented, labeled corpus; add cross-encoder, answer synthesis with claim-level evidence verification and real retrieval metrics (recall/MRR), adversarial tests, and latency/load measurements.
+- Introduce durable ingestion jobs, page-level metadata, retention/deletion, quotas, audit retention, backups/restore and deployment network controls.
+- Pin transitive Python dependencies and review advisories, build containers, enable CI checks, and review infrastructure before merging.
+- Validate production provider budget. No paid calls, merge, or deployment approved or performed.

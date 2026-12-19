@@ -1,0 +1,14 @@
+services:
+  agent:
+    build: ./agent_service
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET:?Set AGENT_SECRET}
+      LANGSMITH_TRACING: "false"
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL

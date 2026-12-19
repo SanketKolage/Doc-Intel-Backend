@@ -21,4 +21,6 @@ const chunkSchema = new Schema<IChunk>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
+chunkSchema.index({ user: 1, text: 'text' });
+
 export const ChunkModel = model<IChunk>('Chunk', chunkSchema);

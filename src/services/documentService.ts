@@ -63,13 +63,15 @@ async function processDocument(documentId: string, buffer: Buffer): Promise<void
       throw new AppError('Document produced no chunks after processing', 422);
     }
 
-    const { vectors, provider, dimension } = await embedTexts(chunks.map((c) => c.text));
-    await ensurePineconeIndex(dimension);
-
-    const index = getPineconeIndex();
+    const lexicalOnly = process.env.AGENT_LEXICAL_ONLY_INGEST === 'true';
+    const { vectors, provider, dimension } = lexicalOnly
+      ? { vectors: [], provider: 'lexical-only', dimension: 0 }
+      : await embedTexts(chunks.map((c) => c.text));
     const vectorIds = chunks.map(() => uuidv4());
-
-    await index.namespace(doc.user.toString()).upsert({
+    if (!lexicalOnly) {
+      await ensurePineconeIndex(dimension);
+      const index = getPineconeIndex();
+      await index.namespace(doc.user.toString()).upsert({
       records: chunks.map((chunk, i) => ({
         id: vectorIds[i],
         values: vectors[i],
@@ -79,7 +81,8 @@ async function processDocument(documentId: string, buffer: Buffer): Promise<void
           originalName: doc.originalName,
         },
       })),
-    });
+      });
+    }
 
     await ChunkModel.insertMany(
       chunks.map((chunk, i) => ({
@@ -120,11 +123,13 @@ export async function deleteDocument(userId: string, documentId: string): Promis
   const doc = await DocumentModel.findOne({ _id: documentId, user: userId });
   if (!doc) throw new AppError('Document not found', 404);
 
-  const chunks = await ChunkModel.find({ document: doc._id }, { pineconeVectorId: 1 });
+  const chunks = await ChunkModel.find({ user: userId, document: doc._id }, { pineconeVectorId: 1 });
   if (chunks.length > 0) {
-    const index = getPineconeIndex();
-    await index.namespace(userId).deleteMany({ ids: chunks.map((c) => c.pineconeVectorId) });
-    await ChunkModel.deleteMany({ document: doc._id });
+    if (doc.embeddingProvider !== 'lexical-only') {
+      const index = getPineconeIndex();
+      await index.namespace(userId).deleteMany({ ids: chunks.map((c) => c.pineconeVectorId) });
+    }
+    await ChunkModel.deleteMany({ user: userId, document: doc._id });
   }
 
   await deleteFileFromGridFS(new ObjectId(doc.gridFsFileId.toString()));

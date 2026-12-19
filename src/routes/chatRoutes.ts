@@ -11,6 +11,7 @@ const chatSchema = z.object({
   // (server loads prior messages from the DB — client-side history is no longer needed).
   conversationId: z.string().optional(),
   // User-controlled: whether to see which uploaded document(s) an answer drew from.
+  mode: z.enum(['chat', 'agent']).default('chat'),
   includeSources: z.boolean().optional().default(true),
 });
 

@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 export interface RerankCandidate {
   id: string;
   text: string;
+  similarityScore?: number;
 }
 
 export interface RerankedResult {
@@ -24,7 +25,7 @@ interface VoyageRerankResponse {
  * for picking the final top-K passages.
  *
  * Falls back to returning candidates in their original (similarity) order,
- * with a descending synthetic score, if VOYAGE_API_KEY isn't configured or the
+ * with the original similarity score (or zero if unavailable), if VOYAGE_API_KEY isn't configured or the
  * request fails — reranking is a quality improvement, not a hard dependency.
  */
 export async function rerank(
@@ -36,11 +37,12 @@ export async function rerank(
 
   if (!env.VOYAGE_API_KEY) {
     logger.warn('VOYAGE_API_KEY not set; skipping re-rank and using similarity order as-is');
-    return candidates.slice(0, topN).map((c, i) => ({ id: c.id, relevanceScore: 1 - i * 0.01 }));
+    return candidates.slice(0, topN).map(c => ({ id: c.id, relevanceScore: Math.max(0, Math.min(1, c.similarityScore ?? 0)) }));
   }
 
   try {
     const res = await fetch(API_URL, {
+      signal: AbortSignal.timeout(10000),
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.VOYAGE_API_KEY}`,
@@ -65,6 +67,6 @@ export async function rerank(
     }));
   } catch (err) {
     logger.warn('Re-rank request failed; falling back to similarity order', err);
-    return candidates.slice(0, topN).map((c, i) => ({ id: c.id, relevanceScore: 1 - i * 0.01 }));
+    return candidates.slice(0, topN).map(c => ({ id: c.id, relevanceScore: Math.max(0, Math.min(1, c.similarityScore ?? 0)) }));
   }
 }

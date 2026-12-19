@@ -3,9 +3,9 @@ import { env } from '../../config/env';
 
 describe('rerank', () => {
   const candidates = [
-    { id: 'a', text: 'first chunk' },
-    { id: 'b', text: 'second chunk' },
-    { id: 'c', text: 'third chunk' },
+    { id: 'a', text: 'first chunk', similarityScore: 0.55 },
+    { id: 'b', text: 'second chunk', similarityScore: 0.3 },
+    { id: 'c', text: 'third chunk', similarityScore: 0.1 },
   ];
 
   it('returns empty array for no candidates', async () => {
@@ -22,7 +22,8 @@ describe('rerank', () => {
     expect(result).toHaveLength(2);
     expect(result[0].id).toBe('a');
     expect(result[1].id).toBe('b');
-    // Fallback scores should be strictly descending (preserves original order).
+    // Fallback preserves actual similarity, never invents a high score.
+    expect(result[0].relevanceScore).toBe(0.55);
     expect(result[0].relevanceScore).toBeGreaterThan(result[1].relevanceScore);
 
     (env as any).VOYAGE_API_KEY = original;
