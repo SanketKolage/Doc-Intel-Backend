@@ -18,7 +18,7 @@ export function featureVector(text: string): Float32Array {
     for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
     v[(h >>> 0) % DIM] += (h & 0x80000000 ? -1 : 1) * weight;
   }
-  for (const token of tokens) {
+  for (const token of new Set(tokens)) {
     if (STOP.has(token)) continue;
     add('w:'+token, 2);
     const padded = '^' + token + '$';
@@ -49,7 +49,7 @@ export async function searchLocalVectors(userId: string, query: string, docs: Ac
     for await(const c of cursor) {
       if(Date.now()-started>MAX_SCAN_MS)break;
       const score=cosine(queryVector,featureVector(c.text.slice(0,6000)));
-      if(score<0.12 || (best.length===topK && score<=best[best.length-1].score))continue;
+      if(score<0.06 || (best.length===topK && score<=best[best.length-1].score))continue;
       const documentId=String(c.document);
       if(!docNames.has(documentId))continue;
       best.push({chunkId:String(c._id),documentId,documentName:docNames.get(documentId)!,chunkIndex:c.chunkIndex,page:c.page,text:c.text,score});
