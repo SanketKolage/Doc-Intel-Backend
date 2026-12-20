@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { ChunkModel } from '../models/Chunk';
 import { DocumentModel } from '../models/Document';
 import { SearchResult, searchDocuments } from './searchService';
+import { searchLocalVectors } from './localVectorService';
+import { logger } from '../utils/logger';
 import { AppError } from '../utils/AppError';
 
 type Candidate = Omit<SearchResult, 'score'> & { denseRank?: number };
@@ -11,11 +13,11 @@ const resultSchema = z.object({
     documentName: z.string(), documentId: z.string(), chunkIndex: z.number().int().nonnegative(),
     page: z.number().int().positive().optional(), excerpt: z.string().min(1).max(750), relevanceScore: z.number(),
   })).max(5),
-  trace: z.array(z.enum(['plan','search_documents','compare_documents','hybrid_rank','evidence_check','retry_with_previous_question','abstain','extractive_response','verified_model_response'])).max(15),
+  trace: z.array(z.enum(['plan','search_documents','compare_documents','hybrid_rank','dense_candidates','evidence_check','retry_with_previous_question','abstain','extractive_response','model_fallback','verified_model_response'])).max(15),
 });
 const stop = new Set('a an the is are of for and or in to on what how which does do it this that with please compare summarize tell me'.split(' '));
 
-export async function askAgent(userId: string, question: string, previousQuestion: string) {
+export async function askAgent(userId: string, question: string, previousQuestion: string, allowExternalModel = false) {
   const secret = process.env.AGENT_SECRET || '';
   const url = process.env.AGENT_URL;
   if (!url || secret.length < 32) throw new AppError('Document agent is not configured', 503);
@@ -39,8 +41,15 @@ export async function askAgent(userId: string, question: string, previousQuestio
       });
     }
   }
-  // Dense retrieval is explicit opt-in: existing embedding configuration may use a paid provider.
-  if (process.env.AGENT_ENABLE_DENSE === 'true') {
+  // Independent, local feature-vector retrieval over active account-scoped chunks.
+  if (process.env.AGENT_ENABLE_LOCAL_VECTOR === 'true') {
+    const dense = await searchLocalVectors(userId, question, docs).catch(() => { logger.warn('Local vector retrieval unavailable; using lexical candidates'); return []; });
+    dense.forEach((c, i) => {
+      candidates.set(c.chunkId, {chunkId:c.chunkId,documentId:c.documentId,documentName:c.documentName,chunkIndex:c.chunkIndex,page:c.page,text:c.text.slice(0,6000),denseRank:i+1});
+    });
+  }
+  // Hosted dense retrieval is explicit opt-in: existing embedding configuration may use a paid provider.
+  if (process.env.AGENT_ENABLE_DENSE === 'true' && process.env.AGENT_ENABLE_LOCAL_VECTOR !== 'true') {
     const dense = await searchDocuments(userId, question, 30).catch(() => []);
     dense.forEach((c, i) => {
       if (names.has(c.documentId)) candidates.set(c.chunkId, {
@@ -52,7 +61,7 @@ export async function askAgent(userId: string, question: string, previousQuestio
   const response = await fetch(new URL('/answer', url), {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(process.env.RENDER === 'true' ? 120000 : 45000),
     headers: { 'Content-Type': 'application/json', 'X-Agent-Secret': secret },
-    body: JSON.stringify({ question, previousQuestion, candidates: [...candidates.values()] }),
+    body: JSON.stringify({ question, previousQuestion, allowExternalModel, candidates: [...candidates.values()] }),
   });
   if (!response.ok) throw new AppError('Document agent unavailable', 503);
   const result = resultSchema.parse(await response.json());

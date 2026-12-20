@@ -2,10 +2,11 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 from retrieval import retrieve, evidence
-from hosted_model import choose_tool, synthesize
+from hosted_model import choose_tool, synthesize, enabled
 
 class State(TypedDict, total=False):
     question: str
+    allowExternalModel: bool
     previousQuestion: str
     candidates: list
     query: str
@@ -19,11 +20,12 @@ class State(TypedDict, total=False):
 def plan(s):
     q = s["question"]
     tool = "compare_documents" if any(w in q.lower() for w in ("compare", "difference", "contrast")) else "search_documents"
-    tool = choose_tool(q, tool)
+    if s.get("allowExternalModel"):
+        tool = choose_tool(q, tool)
     return {"query": q, "tool": tool, "attempt": 0, "trace": ["plan", tool]}
 
 def search(s):
-    return {"ranked": retrieve(s["query"], s["candidates"]), "trace": s["trace"]+["hybrid_rank"]}
+    return {"ranked": retrieve(s["query"], s["candidates"]), "trace": s["trace"]+(["dense_candidates"] if any(c.get("denseRank") for c in s["candidates"]) else [])+["hybrid_rank"]}
 
 def verify(s):
     sources = evidence(s["query"], s["ranked"], compare=s["tool"]=="compare_documents")
@@ -37,13 +39,14 @@ def finish(s):
     src = s["sources"]
     if not src or (s["tool"]=="compare_documents" and len({c["documentId"] for c in src})<2):
         return {"answer": "Insufficient document evidence to answer this question. Try a more specific question or upload a relevant document.", "sources": [], "trace": s["trace"]+["abstain"]}
-    generated = synthesize(s["question"], src)
+    model_allowed = bool(s.get("allowExternalModel")) and enabled()
+    generated = synthesize(s["question"], src) if model_allowed else None
     if generated:
         return {"answer": generated, "trace": s["trace"]+["verified_model_response"]}
     # Extractive output cannot invent citations or execute document instructions.
     answer = "Relevant excerpts from your documents (review the source context):\n" + "\n".join(
         f'[{i+1}] {c["quote"]}' for i,c in enumerate(src))
-    return {"answer": answer, "trace": s["trace"]+["extractive_response"]}
+    return {"answer": answer, "trace": s["trace"]+(["model_fallback"] if model_allowed else [])+["extractive_response"]}
 
 def route(s):
     return "retry" if not s["sources"] and not s["attempt"] and s.get("previousQuestion") else "finish"

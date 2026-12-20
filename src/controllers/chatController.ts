@@ -56,7 +56,7 @@ export const chatStream = asyncHandler(async (req: AuthenticatedRequest, res: Re
 
     if (mode === 'agent') {
       const previousQuestion = [...history].reverse().find(m => m.role === 'user')?.content.slice(0, 4000) || '';
-      const result = await askAgent(userId, question, previousQuestion);
+      const result = await askAgent(userId, question, previousQuestion, req.body.allowExternalModel === true);
       capturedSources = result.sources;
       agentTrace = result.trace;
       fullAnswer = result.answer;

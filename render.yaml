@@ -18,7 +18,9 @@ services:
       - key: AGENT_SECRET
         generateValue: true
       - key: AGENT_EXTERNAL_MODEL_ENABLED
-        value: "false"
+        value: "true"
+      - key: AGENT_OPENROUTER_MODEL
+        value: openrouter/free
       - key: LANGSMITH_TRACING
         value: "false"
   - type: web
@@ -55,6 +57,8 @@ services:
           type: web
           name: doc-intel-staging-agent
           envVarKey: AGENT_SECRET
+      - key: AGENT_ENABLE_LOCAL_VECTOR
+        value: "true"
       - key: AGENT_ENABLE_DENSE
         value: "false"
       - key: AGENT_LEXICAL_ONLY_INGEST

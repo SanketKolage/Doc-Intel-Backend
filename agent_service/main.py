@@ -5,6 +5,7 @@ import time
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 from graph import agent
+from hosted_model import enabled
 
 app = FastAPI(title="Doc Intel Agent", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -22,11 +23,12 @@ class Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=4000)
     previousQuestion: str = Field(default="", max_length=4000)
+    allowExternalModel: bool = False
     candidates: list[Candidate] = Field(max_length=100)
 
 @app.get("/health")
 def health():
-    return {"ok": True, "configured": len(os.getenv("AGENT_SECRET",""))>=32}
+    return {"ok": True, "configured": len(os.getenv("AGENT_SECRET",""))>=32, "freeModelConfigured": enabled()}
 
 @app.post("/answer")
 def answer(body: Request, x_agent_secret: str = Header(default="")):
@@ -35,7 +37,7 @@ def answer(body: Request, x_agent_secret: str = Header(default="")):
         raise HTTPException(401, "Unauthorized")
     start = time.monotonic()
     result = agent.invoke({"question": body.question, "previousQuestion": body.previousQuestion,
-                           "candidates": [c.model_dump() for c in body.candidates]}, config={"recursion_limit": 12})
+                           "allowExternalModel": body.allowExternalModel, "candidates": [c.model_dump() for c in body.candidates]}, config={"recursion_limit": 12})
     logging.getLogger("docintel").warning("agent duration_ms=%d sources=%d steps=%s",
         (time.monotonic()-start)*1000, len(result["sources"]), ",".join(result["trace"]))
     return {"answer": result["answer"], "sources": [

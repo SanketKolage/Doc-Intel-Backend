@@ -1,9 +1,15 @@
 """Optional free-only hosted model; never uses a paid fallback or a local model daemon."""
 import json
 import os
+import logging
+import time
+import threading
 import httpx
 
 TOOLS = {"search_documents", "compare_documents"}
+_lock = threading.Lock()
+_cooldown_until = 0.0
+_log = logging.getLogger("docintel.model")
 
 def enabled():
     model = os.getenv("AGENT_OPENROUTER_MODEL", "")
@@ -12,15 +18,26 @@ def enabled():
             and (model == "openrouter/free" or model.endswith(":free")))
 
 def request_json(system, payload, max_tokens=400):
+    global _cooldown_until
     if not enabled():
         return None
+    with _lock:
+        if time.monotonic() < _cooldown_until:
+            return None
     try:
         res = httpx.post("https://openrouter.ai/api/v1/chat/completions",
             headers={"Authorization": "Bearer " + os.environ["AGENT_OPENROUTER_API_KEY"]},
             json={"model": os.environ["AGENT_OPENROUTER_MODEL"], "temperature": 0,
-                  "max_tokens": max_tokens, "messages": [{"role":"system","content":system},
+                  "max_tokens": max_tokens, "response_format":{"type":"json_object"},
+                  "provider":{"max_price":{"prompt":0,"completion":0},"data_collection":"deny","require_parameters":True},
+                  "messages": [{"role":"system","content":system},
                     {"role":"user","content":json.dumps(payload, ensure_ascii=False)}]},
             timeout=httpx.Timeout(7.0), follow_redirects=False)
+        if res.status_code == 429:
+            with _lock:
+                _cooldown_until = time.monotonic()+60
+        if res.status_code >= 400:
+            _log.warning("openrouter_status=%d; extractive fallback", res.status_code)
         res.raise_for_status()
         content = res.json()["choices"][0]["message"]["content"]
         result = json.loads(content)

@@ -1,7 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch, Mock
-from hosted_model import choose_tool, synthesize, enabled
+from hosted_model import choose_tool, synthesize, enabled, request_json
 
 CONFIG={"AGENT_EXTERNAL_MODEL_ENABLED":"true","AGENT_OPENROUTER_API_KEY":"test","AGENT_OPENROUTER_MODEL":"test/model:free"}
 class RouterTests(unittest.TestCase):
@@ -30,3 +30,14 @@ class RouterTests(unittest.TestCase):
     def test_invented_number_rejected(self):
         with patch.dict(os.environ, CONFIG), patch("hosted_model.request_json",return_value={"claims":[{"text":"Pay 900 dollars.","sources":[1]}]}):
             self.assertIsNone(synthesize("payment?",[{"quote":"Pay 100 dollars."}]))
+
+
+    def test_provider_has_zero_price_ceiling(self):
+        response=Mock(status_code=200)
+        response.json.return_value={"choices":[{"message":{"content":"{\"tool\":\"search_documents\"}"}}]}
+        with patch.dict(os.environ,CONFIG),patch("hosted_model.httpx.post",return_value=response) as post:
+            self.assertEqual(request_json("choose",{}),{"tool":"search_documents"})
+            body=post.call_args.kwargs["json"]
+            self.assertEqual(body["provider"]["max_price"],{"prompt":0,"completion":0})
+            self.assertEqual(body["provider"]["data_collection"],"deny")
+            self.assertTrue(body["provider"]["require_parameters"])

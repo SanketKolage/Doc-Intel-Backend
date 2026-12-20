@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from main import app
 
@@ -28,3 +29,22 @@ class ApiTests(unittest.TestCase):
         r=self.client.post("/answer",json=payload,headers=self.headers)
         self.assertEqual(r.status_code,200)
         self.assertEqual(r.json()["sources"][0]["page"],7)
+
+
+    def test_local_privacy_and_dense_trace(self):
+        payload={"question":"material receipt","candidates":[{"chunkId":"1","documentId":"d","documentName":"ERP","chunkIndex":3,"page":7,"denseRank":1,"text":"Material receipt requires approval."}]}
+        with patch("graph.choose_tool") as choose, patch("graph.synthesize") as synth:
+            r=self.client.post("/answer",json=payload,headers=self.headers)
+            self.assertEqual(r.status_code,200)
+            self.assertIn("dense_candidates",r.json()["trace"])
+            choose.assert_not_called()
+            synth.assert_not_called()
+
+    def test_model_consent_and_fallback(self):
+        payload={"question":"material receipt","allowExternalModel":True,"candidates":[{"chunkId":"1","documentId":"d","documentName":"ERP","chunkIndex":0,"text":"Material receipt requires approval."}]}
+        with patch("graph.enabled",return_value=True), patch("graph.choose_tool",return_value="search_documents") as choose, patch("graph.synthesize",return_value=None) as synth:
+            r=self.client.post("/answer",json=payload,headers=self.headers)
+            self.assertEqual(r.status_code,200)
+            self.assertIn("model_fallback",r.json()["trace"])
+            choose.assert_called_once()
+            synth.assert_called_once()

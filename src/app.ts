@@ -1,5 +1,6 @@
 import express, { Application } from 'express';
 import path from 'node:path';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
@@ -37,6 +38,14 @@ export function createApp(): Application {
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({ success: true, message: 'DocIntel API is healthy', timestamp: new Date().toISOString() });
+  });
+
+  // Operational readiness is separate from liveness, and never exposes credentials.
+  app.get('/api/ready', (_req, res) => {
+    const database = mongoose.connection.readyState === 1;
+    const agent = Boolean(process.env.AGENT_URL && (process.env.AGENT_SECRET || '').length >= 32);
+    res.status(database && agent ? 200 : 503).json({ ready: database && agent, database, agent,
+      localVector: process.env.AGENT_ENABLE_LOCAL_VECTOR === 'true' });
   });
 
   app.use('/api/auth', authRoutes);
