@@ -45,6 +45,25 @@ The smoke generates a real text PDF, validates citations early/middle/last,
 uses two concurrent queries and deletes its test documents/conversations.
 Test accounts remain because account deletion is not implemented.
 
+## Scanned PDF handling
+
+Text-empty PDF pages are rendered locally with Poppler and OCR'd with Tesseract
+English data included in the Docker image. The worker processes them sequentially,
+with a maximum of 12 text-empty pages per document, 1600-pixel longest image edge,
+15-second subprocess limits and 90-second OCR budget. Larger scans must be split
+or converted to searchable PDFs before upload. OCR is best-effort (particularly
+tables, handwriting and low-resolution scans); mixed pages with an existing text
+layer are not OCR'd. Use Docker or install `poppler-utils tesseract-ocr
+tesseract-ocr-eng` locally. Temporary OCR files are removed after processing;
+no document is sent to an OCR provider.
+
+    python scripts/live_large_pdf_smoke.py https://<staging-host> --pages 4 --scanned
+    python scripts/live_large_pdf_smoke.py https://<staging-host> --pages 10 --rounds 4
+
+Scanned fixture generation requires Pillow and DejaVu Sans. CI verifies local OCR
+and oversized-scan rejection. The repeated-query test is a bounded smoke, not a
+capacity benchmark.
+
 ## Backups and restore
 
 Atlas free clusters do not supply the same managed backup guarantees as paid

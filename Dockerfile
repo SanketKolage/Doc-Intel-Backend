@@ -10,6 +10,7 @@ FROM node:24-bookworm-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 USER node

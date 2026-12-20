@@ -111,8 +111,8 @@ export async function processNextDocument(): Promise<boolean> {
       const current = await DocumentModel.findById(doc._id);
       if (current && current.activeRun !== run) await removeRun(doc,run);
     } catch { logger.warn('Failed ingestion cleanup pending'); }
-    await DocumentModel.updateOne(guard,{$set:{status:(doc.ingestAttempts??1)>=MAX_ATTEMPTS?'failed':'pending',
-      errorMessage:'Document processing failed'},$unset:{leaseUntil:1,ingestToken:1}});
+    await DocumentModel.updateOne(guard,{$set:{status:(err instanceof AppError && err.statusCode===422)||(doc.ingestAttempts??1)>=MAX_ATTEMPTS?'failed':'pending',
+      errorMessage:err instanceof AppError && err.statusCode===422 ? err.message : 'Document processing failed'},$unset:{leaseUntil:1,ingestToken:1}});
     logger.warn('Document ingestion attempt failed');
   } finally {clearInterval(heartbeat);}
   return true;

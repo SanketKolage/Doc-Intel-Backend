@@ -1,3 +1,4 @@
+import { AppError } from '../../utils/AppError';
 import { DocumentModel } from '../../models/Document';
 import { ChunkModel } from '../../models/Chunk';
 import { readFileFromGridFS } from '../gridfsService';
@@ -49,6 +50,13 @@ describe('durable document worker',()=>{
     expect(DocumentModel.updateOne).toHaveBeenCalledWith(
       {_id:'doc',status:'processing',ingestToken:'run'},
       expect.objectContaining({$set:expect.objectContaining({status:'pending'})}));
+  });
+  it('does not retry a permanent scan limit failure',async()=>{
+    (extractSections as jest.Mock).mockRejectedValueOnce(new AppError('Scan limit',422));
+    await processNextDocument();
+    expect(DocumentModel.updateOne).toHaveBeenCalledWith(
+      {_id:'doc',status:'processing',ingestToken:'run'},
+      expect.objectContaining({$set:expect.objectContaining({status:'failed',errorMessage:'Scan limit'})}));
   });
   it('does not promote if lease was lost',async()=>{
     (DocumentModel.updateOne as jest.Mock).mockResolvedValueOnce({matchedCount:0});
