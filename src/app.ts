@@ -1,4 +1,6 @@
 import express, { Application } from 'express';
+import path from 'node:path';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
@@ -17,6 +19,8 @@ import adminRoutes from './routes/adminRoutes';
 
 export function createApp(): Application {
   const app = express();
+  // Render is the sole ingress proxy; avoid trusting arbitrary client-supplied chains.
+  if (process.env.RENDER === "true") app.set("trust proxy", 1);
 
   app.use(helmet());
   app.use(
@@ -36,6 +40,14 @@ export function createApp(): Application {
     res.status(200).json({ success: true, message: 'DocIntel API is healthy', timestamp: new Date().toISOString() });
   });
 
+  // Operational readiness is separate from liveness, and never exposes credentials.
+  app.get('/api/ready', (_req, res) => {
+    const database = mongoose.connection.readyState === 1;
+    const agent = Boolean(process.env.AGENT_URL && (process.env.AGENT_SECRET || '').length >= 32);
+    res.status(database && agent ? 200 : 503).json({ ready: database && agent, database, agent,
+      localVector: process.env.AGENT_ENABLE_LOCAL_VECTOR === 'true' });
+  });
+
   app.use('/api/auth', authRoutes);
   app.use('/api/documents', documentRoutes);
   app.use('/api/search', searchRoutes);
@@ -44,6 +56,18 @@ export function createApp(): Application {
   app.use('/api/decisions', decisionRoutes);
   app.use('/api/communication', communicationRoutes);
   app.use('/api/admin', adminRoutes);
+
+  // Optional same-origin SPA deployment. Unknown API paths must remain JSON 404s.
+  const webRoot = process.env.WEB_DIST_DIR;
+  if (webRoot) {
+    const root = path.resolve(webRoot);
+    app.use(express.static(root, { index: false }));
+    app.get('*', (req, res, next) => {
+      if (/^\/api(?:\/|$)/i.test(req.path) || !req.accepts('html') || path.extname(req.path)) return next();
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(root, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

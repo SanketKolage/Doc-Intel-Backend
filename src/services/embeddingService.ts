@@ -2,26 +2,23 @@ import { EmbeddingProvider } from './embeddings/EmbeddingProvider';
 import { OpenAIEmbeddingProvider } from './embeddings/OpenAIEmbeddingProvider';
 import { VoyageEmbeddingProvider } from './embeddings/VoyageEmbeddingProvider';
 import { GeminiEmbeddingProvider } from './embeddings/GeminiEmbeddingProvider';
-import { OllamaEmbeddingProvider } from './embeddings/OllamaEmbeddingProvider';
 import { AppError } from '../utils/AppError';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 
 /**
  * Priority order: hosted providers with strong general-purpose embeddings first,
- * local Ollama last as a free/offline fallback. The FIRST provider that reports
+ * The FIRST provider that reports
  * itself available becomes the active provider for the lifetime of the process.
  *
  * IMPORTANT: Pinecone indexes have a fixed vector dimension. If you switch which
- * provider is active (e.g. add an OPENAI_API_KEY after previously running on
- * Ollama), you must re-embed and re-upsert all existing documents into a new
+ * provider is active (e.g. add an OPENAI_API_KEY after previously running another provider), you must re-embed and re-upsert all existing documents into a new
  * index — vectors from different providers are not interchangeable.
  */
 const PROVIDER_PRIORITY: EmbeddingProvider[] = [
   new OpenAIEmbeddingProvider(),
   new VoyageEmbeddingProvider(),
   new GeminiEmbeddingProvider(),
-  new OllamaEmbeddingProvider(),
 ];
 
 let activeProvider: EmbeddingProvider | null = null;
@@ -55,7 +52,7 @@ async function detectProvider(): Promise<EmbeddingProvider> {
 
   throw new AppError(
     'No embedding provider is available. Set one of OPENAI_API_KEY, VOYAGE_API_KEY, ' +
-      'GEMINI_API_KEY, or run a local Ollama with "ollama pull nomic-embed-text".',
+      'GEMINI_API_KEY.',
     500
   );
 }
@@ -67,6 +64,9 @@ export async function getActiveEmbeddingProvider(): Promise<EmbeddingProvider> {
     detectionPromise = detectProvider().then((p) => {
       activeProvider = p;
       return p;
+    }).catch((error) => {
+      detectionPromise = null;
+      throw error;
     });
   }
   return detectionPromise;

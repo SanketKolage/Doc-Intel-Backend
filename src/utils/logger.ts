@@ -11,6 +11,7 @@ import { env } from '../config/env';
  * structured objects under the hood.
  */
 const base = pino({
+  redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
   level: env.isDev ? 'debug' : 'info',
   transport: env.isDev
     ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } }

@@ -3,6 +3,7 @@ import { DocumentModel } from '../models/Document';
 import { ConversationModel } from '../models/Conversation';
 import { MessageModel } from '../models/Message';
 import { DecisionModel } from '../models/Decision';
+import { deleteDocument } from './documentService';
 import { AppError } from '../utils/AppError';
 
 export async function listAllUsers(page = 1, limit = 25) {
@@ -26,9 +27,10 @@ export async function deleteUserCascade(userId: string): Promise<void> {
   const user = await User.findById(userId);
   if (!user) throw new AppError('User not found', 404);
 
-  // Best-effort cascade of app data; document/vector cleanup for admin-deleted
-  // users is intentionally left to a background job in a real deployment since
-  // it involves external Pinecone/GridFS calls per document.
+  await User.updateOne({_id:userId},{$set:{disabled:true,refreshTokens:[]}});
+  // Do not delete the account until its document content and vectors have been removed.
+  const documents = await DocumentModel.find({ user: userId }, { _id: 1 });
+  for (const doc of documents) await deleteDocument(userId, doc._id.toString());
   await Promise.all([
     ConversationModel.deleteMany({ user: userId }),
     MessageModel.deleteMany({ user: userId }),

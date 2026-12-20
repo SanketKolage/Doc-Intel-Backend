@@ -4,6 +4,7 @@ export interface IMessageSource {
   documentName: string;
   documentId: string;
   chunkIndex: number;
+  page?: number;
   relevanceScore: number;
   excerpt: string;
 }
@@ -15,6 +16,7 @@ export interface IMessage extends MongooseDocument {
   role: 'user' | 'assistant';
   content: string;
   sources?: IMessageSource[];
+  agentTrace?: string[];
   evidenceConfidence?: 'high' | 'medium' | 'low' | 'none';
   createdAt: Date;
 }
@@ -24,6 +26,7 @@ const sourceSchema = new Schema<IMessageSource>(
     documentName: String,
     documentId: String,
     chunkIndex: Number,
+    page: Number,
     relevanceScore: Number,
     excerpt: String,
   },
@@ -37,6 +40,7 @@ const messageSchema = new Schema<IMessage>(
     role: { type: String, enum: ['user', 'assistant'], required: true },
     content: { type: String, required: true },
     sources: { type: [sourceSchema], default: undefined },
+    agentTrace: { type: [String], default: undefined },
     evidenceConfidence: { type: String, enum: ['high', 'medium', 'low', 'none'] },
   },
   { timestamps: { createdAt: true, updatedAt: false } }

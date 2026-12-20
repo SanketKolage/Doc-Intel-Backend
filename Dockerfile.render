@@ -1,0 +1,26 @@
+# Pinned public frontend source; build artifacts are served by the existing API.
+FROM node:24-bookworm-slim AS web
+WORKDIR /web
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG FRONTEND_COMMIT=5692de1e729aa90e64e586e2965aac6571d6ee8a
+RUN git init && git remote add origin https://github.com/SanketKolage/Doc-Intel-Frontend.git && git fetch --depth 1 origin "$FRONTEND_COMMIT" && git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = "$FRONTEND_COMMIT"
+RUN npm ci && VITE_API_URL=same-origin npm run build
+
+FROM node:24-bookworm-slim AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production WEB_DIST_DIR=/app/web
+COPY package*.json ./
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
+RUN npm ci --omit=dev
+COPY --from=builder /app/dist ./dist
+COPY --from=web /web/dist ./web
+USER node
+EXPOSE 10000
+CMD ["node","dist/server.js"]

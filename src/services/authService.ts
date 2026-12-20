@@ -38,7 +38,7 @@ export async function registerUser(input: RegisterInput): Promise<{ user: IUser;
 
 export async function loginUser(input: LoginInput): Promise<{ user: IUser; tokens: TokenPair }> {
   const user = await User.findOne({ email: input.email }).select('+password +refreshTokens');
-  if (!user) {
+  if (!user || user.disabled) {
     throw new AppError('Invalid email or password', 401);
   }
 
@@ -64,7 +64,7 @@ export async function refreshTokens(oldRefreshToken: string): Promise<TokenPair>
   }
 
   const user = await User.findById(payload.sub).select('+refreshTokens');
-  if (!user || !user.refreshTokens.includes(oldRefreshToken)) {
+  if (!user || user.disabled || !user.refreshTokens.includes(oldRefreshToken)) {
     throw new AppError('Refresh token has been revoked', 401);
   }
 
@@ -85,7 +85,7 @@ export async function logoutUser(userId: string, refreshToken: string): Promise<
 
 export async function requestPasswordReset(email: string): Promise<{ user: IUser; rawToken: string } | null> {
   const user = await User.findOne({ email });
-  if (!user) {
+  if (!user || user.disabled) {
     // Do not reveal whether the email exists
     return null;
   }
@@ -108,7 +108,7 @@ export async function resetPassword(rawToken: string, newPassword: string): Prom
     passwordResetExpiresAt: { $gt: new Date() },
   }).select('+passwordResetTokenHash +passwordResetExpiresAt +refreshTokens');
 
-  if (!user) {
+  if (!user || user.disabled) {
     throw new AppError('Password reset token is invalid or has expired', 400);
   }
 

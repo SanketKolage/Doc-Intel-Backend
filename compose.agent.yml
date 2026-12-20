@@ -1,0 +1,17 @@
+services:
+  agent:
+    build: ./agent_service
+    environment:
+      AGENT_SECRET: ${AGENT_SECRET:?Set AGENT_SECRET}
+      AGENT_EXTERNAL_MODEL_ENABLED: ${AGENT_EXTERNAL_MODEL_ENABLED:-false}
+      AGENT_OPENROUTER_API_KEY: ${AGENT_OPENROUTER_API_KEY:-}
+      AGENT_OPENROUTER_MODEL: ${AGENT_OPENROUTER_MODEL:-}
+      LANGSMITH_TRACING: "false"
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL

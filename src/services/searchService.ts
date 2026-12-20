@@ -8,6 +8,7 @@ export interface SearchResult {
   documentId: string;
   documentName: string;
   chunkIndex: number;
+  page?: number;
   text: string;
   score: number;
 }
@@ -32,23 +33,25 @@ export async function searchDocuments(
   const vectorIds = results.matches.map((m) => m.id);
   if (vectorIds.length === 0) return [];
 
-  const chunks = await ChunkModel.find({ pineconeVectorId: { $in: vectorIds } });
+  const chunks = await ChunkModel.find({ user: userId, pineconeVectorId: { $in: vectorIds } });
   const chunksByVectorId = new Map(chunks.map((c) => [c.pineconeVectorId, c]));
 
   const documentIds = [...new Set(chunks.map((c) => c.document.toString()))];
-  const documents = await DocumentModel.find({ _id: { $in: documentIds } });
+  const documents = await DocumentModel.find({ _id: { $in: documentIds }, user: userId, status: 'completed' });
   const documentsById = new Map(documents.map((d) => [d._id.toString(), d]));
 
   return results.matches
-    .map((match) => {
+    .map((match): SearchResult | null => {
       const chunk = chunksByVectorId.get(match.id);
       if (!chunk) return null;
       const doc = documentsById.get(chunk.document.toString());
+      if (!doc || (doc.activeRun ?? undefined) !== (chunk.ingestRun ?? undefined) || doc.embeddingProvider !== provider.name || doc.embeddingDimension !== provider.dimension) return null;
       return {
         chunkId: chunk._id.toString(),
         documentId: chunk.document.toString(),
         documentName: doc?.originalName ?? 'Unknown document',
         chunkIndex: chunk.chunkIndex,
+        page: chunk.page,
         text: chunk.text,
         score: match.score ?? 0,
       };

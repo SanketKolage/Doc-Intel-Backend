@@ -46,11 +46,13 @@ export const remove = asyncHandler(async (req: AuthenticatedRequest, res: Respon
 export const download = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   const doc = await getDocument(req.user!.id, req.params.id);
   res.setHeader('Content-Type', doc.mimeType);
-  res.setHeader('Content-Disposition', `attachment; filename="${doc.originalName}"`);
+  res.attachment(doc.originalName);
+  res.setHeader('Content-Type', doc.mimeType);
 
   const stream = openGridFSDownloadStream(new ObjectId(doc.gridFsFileId.toString()));
   stream.on('error', () => {
-    if (!res.headersSent) throw new AppError('Failed to stream file', 500);
+    if (!res.headersSent) res.status(500).end();
+    else res.destroy();
   });
   stream.pipe(res);
 });

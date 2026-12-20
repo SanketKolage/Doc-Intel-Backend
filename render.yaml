@@ -1,0 +1,69 @@
+# Staging only. Both services use the explicit Free compute plan.
+# No paid databases, disks, workers, previews or automatic deploys.
+previews:
+  generation: "off"
+services:
+  - type: web
+    name: doc-intel-staging-agent
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: feature/enterprise-agent-rag
+    rootDir: agent_service
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: AGENT_SECRET
+        generateValue: true
+      - key: AGENT_EXTERNAL_MODEL_ENABLED
+        value: "true"
+      - key: AGENT_OPENROUTER_MODEL
+        value: openrouter/free
+      - key: LANGSMITH_TRACING
+        value: "false"
+  - type: web
+    name: doc-intel-staging-app
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: feature/enterprise-agent-rag
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: CLIENT_URL
+        fromService:
+          type: web
+          name: doc-intel-staging-app
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: PASSWORD_RESET_SECRET
+        generateValue: true
+      - key: AGENT_URL
+        fromService:
+          type: web
+          name: doc-intel-staging-agent
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: AGENT_SECRET
+        fromService:
+          type: web
+          name: doc-intel-staging-agent
+          envVarKey: AGENT_SECRET
+      - key: AGENT_ENABLE_LOCAL_VECTOR
+        value: "true"
+      - key: AGENT_ENABLE_DENSE
+        value: "false"
+      - key: AGENT_LEXICAL_ONLY_INGEST
+        value: "true"
+      - key: ALLOW_PINECONE_CREATE
+        value: "false"
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "10"

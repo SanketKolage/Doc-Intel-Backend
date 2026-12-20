@@ -1,12 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
+import { User } from '../models/User';
 import { AppError } from '../utils/AppError';
 
 export interface AuthenticatedRequest extends Request {
   user?: { id: string; role: 'user' | 'admin' };
 }
 
-export function requireAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
+export async function requireAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
   const header = req.headers.authorization;
 
   if (!header || !header.startsWith('Bearer ')) {
@@ -17,7 +18,9 @@ export function requireAuth(req: AuthenticatedRequest, _res: Response, next: Nex
 
   try {
     const payload = verifyAccessToken(token);
-    req.user = { id: payload.sub, role: payload.role };
+    const user = await User.findById(payload.sub).select('role disabled').lean();
+    if (!user || user.disabled) return next(new AppError('Authentication required', 401));
+    req.user = { id: payload.sub, role: user.role };
     return next();
   } catch {
     return next(new AppError('Invalid or expired token', 401));

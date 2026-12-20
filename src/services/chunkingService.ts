@@ -95,3 +95,8 @@ export function chunkText(
 
   return withOverlap.map((t, index) => ({ index, text: t.trim() })).filter((c) => c.text.length > 0);
 }
+
+export function chunkSections(sections: Array<{text: string; page?: number}>): Array<TextChunk & { page?: number }> {
+  const chunks = sections.flatMap(section => chunkText(section.text).map(c => ({...c,page:section.page})));
+  return chunks.map((c,index) => ({...c,index}));
+}

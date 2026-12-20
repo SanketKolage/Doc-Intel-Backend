@@ -41,6 +41,9 @@ export async function ensurePineconeIndex(dimension: number): Promise<void> {
     return;
   }
 
+  if (process.env.ALLOW_PINECONE_CREATE !== 'true') {
+    throw new AppError('Pinecone index missing; create an approved index before enabling dense retrieval', 503);
+  }
   logger.info(`Creating Pinecone index "${env.PINECONE_INDEX_NAME}" (dim=${dimension})`);
   await pc.createIndex({
     name: env.PINECONE_INDEX_NAME,
